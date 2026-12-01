@@ -116,3 +116,17 @@ func TestLayoutBounds(t *testing.T) {
 		t.Error("short stride accepted")
 	}
 }
+
+func TestSetNV12(t *testing.T) {
+	y, c := make([]byte, 20*4), make([]byte, 20*2)
+	y[20+3], c[2], c[3] = 7, 8, 9
+
+	var m Image
+	if !m.SetNV12(16, 4, y, c, 20, 20) || m.Width != 16 || m.Depth != 8 || m.Y[m.StrideY+3] != 7 || m.Cb[1] != 8 || m.Cr[1] != 9 {
+		t.Errorf("image %+v", m)
+	}
+
+	if m.SetNV12(16, 4, y[:20*3], c, 20, 20) {
+		t.Error("short plane accepted")
+	}
+}

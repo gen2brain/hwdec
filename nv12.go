@@ -101,3 +101,10 @@ func (l *layout) p010(dst *Image, y, c []byte, depth int) bool {
 
 	return true
 }
+
+// SetNV12 copies an NV12 picture into m, false when the planes are too short for it.
+func (m *Image) SetNV12(width, height int, y, c []byte, strideY, strideC int) bool {
+	l := layout{width: width, height: height, strideY: strideY, strideC: strideC}
+
+	return l.nv12(m, y, c)
+}
