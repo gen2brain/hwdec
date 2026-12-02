@@ -85,6 +85,7 @@ var (
 	guidVP9        = d3dGUID{0x463707f8, 0xa1d0, 0x4585, [8]byte{0x87, 0x6d, 0x83, 0xaa, 0x6d, 0x60, 0xb8, 0x9e}}
 	guidVP9Ten     = d3dGUID{0xa4c749ef, 0x6ecf, 0x48aa, [8]byte{0x84, 0x48, 0x50, 0xa7, 0xa1, 0x16, 0x5f, 0xf7}}
 	guidHEVCMain10 = d3dGUID{0x107af0e0, 0xef1a, 0x4d19, [8]byte{0xab, 0xa8, 0x67, 0xa1, 0x63, 0x07, 0x3d, 0x13}}
+	guidAV1        = d3dGUID{0xb8be4ccb, 0xcf53, 0x46ba, [8]byte{0x8d, 0x59, 0xd6, 0xb8, 0xa6, 0xda, 0x5d, 0x2a}}
 )
 
 //go:uintptrescapes
@@ -184,7 +185,7 @@ type d3dSurface struct {
 }
 
 func newSliceDecoder(c Config) (SliceDecoder, error) {
-	if c.Codec != H264 && c.Codec != HEVC && c.Codec != VP9 || c.Layout != 0 && c.Layout != 420 || c.Width <= 0 || c.Height <= 0 || c.Width > 8192 || c.Height > 8192 {
+	if c.Codec != H264 && c.Codec != HEVC && c.Codec != VP9 && c.Codec != AV1 || c.Layout != 0 && c.Layout != 420 || c.Width <= 0 || c.Height <= 0 || c.Width > 8192 || c.Height > 8192 {
 		return nil, ErrUnsupported
 	}
 
@@ -254,6 +255,8 @@ func (d *d3dDecoder) setup(c Config) error {
 		profile = guidVP9Ten
 	case d.codec == VP9:
 		profile = guidVP9
+	case d.codec == AV1:
+		profile = guidAV1
 	}
 
 	if !d.hasProfile(profile) {
@@ -738,7 +741,205 @@ func (d *d3dDecoder) slice(n []byte) error {
 	return nil
 }
 
-func (d *d3dDecoder) DecodeAV1(*AV1Picture) error { return fmt.Errorf("%w: AV1", ErrUnsupported) }
+func (d *d3dDecoder) DecodeAV1(p *AV1Picture) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.closed {
+		return ErrClosed
+	}
+
+	q := &p.Params
+	if d.codec != AV1 || q.Layout != 1 || max(q.BitDepth, 8) != d.depth || q.Width > d.width || q.Height > d.height ||
+		q.TileCols > 64 || q.TileRows > 64 || len(q.TileWidths) != q.TileCols || len(q.TileHeights) != q.TileRows {
+		return fmt.Errorf("%w: frame format", ErrUnsupported)
+	}
+
+	if len(p.Tiles) != q.TileCols*q.TileRows || len(p.Data) == 0 {
+		return fmt.Errorf("%w: tiles", ErrCorrupt)
+	}
+
+	t, err := d.target(p.Surface)
+	if err != nil {
+		return err
+	}
+
+	var display *d3dSurface
+	if q.Grain {
+		if display, err = d.target(p.Display); err != nil || display == t {
+			return fmt.Errorf("%w: display surface", ErrUnsupported)
+		}
+	}
+
+	slots := [8]byte{}
+	for i := range slots {
+		slots[i] = 0xff
+		if j, ok := d.index(p.Refs[i]); ok {
+			slots[i] = byte(j)
+		}
+	}
+
+	d.cur, d.pic, d.matrix, d.mbs = t, parametersAV1(q, t.index, slots, d.status), nil, 0
+	d.stream = append(d.stream[:0], p.Data...)
+	d.slices = d.slices[:0]
+
+	for _, tile := range p.Tiles {
+		if tile.Offset < 0 || tile.Size <= 0 || tile.Offset+tile.Size > len(p.Data) {
+			return fmt.Errorf("%w: tile", ErrCorrupt)
+		}
+
+		var e [16]byte
+		binary.LittleEndian.PutUint32(e[0:], uint32(tile.Offset))
+		binary.LittleEndian.PutUint32(e[4:], uint32(tile.Size))
+		binary.LittleEndian.PutUint16(e[8:], uint16(tile.Row))
+		binary.LittleEndian.PutUint16(e[10:], uint16(tile.Col))
+		e[14] = 0xff
+		d.slices = append(d.slices, e[:]...)
+	}
+
+	d.open = true
+
+	if err := d.end(); err != nil || display == nil {
+		return err
+	}
+
+	d.enter()
+	comCall(d.context, vtContextCopySubresourceRegion, d.texture, uintptr(display.index), 0, 0, 0, d.texture, uintptr(t.index), 0)
+	d.leave()
+
+	display.mu.Lock()
+	display.decoded = true
+	display.mu.Unlock()
+
+	return nil
+}
+
+func parametersAV1(q *AV1Params, index int, slots [8]byte, status uint32) []byte {
+	b := make([]byte, 912)
+	le := binary.LittleEndian
+
+	le.PutUint32(b[0:], uint32(q.Width))
+	le.PutUint32(b[4:], uint32(q.Height))
+	le.PutUint32(b[8:], uint32(q.MaxWidth))
+	le.PutUint32(b[12:], uint32(q.MaxHeight))
+	b[16], b[17], b[18], b[19] = byte(index), byte(q.SuperResDenom), byte(q.BitDepth), byte(q.Profile)
+
+	b[20], b[21] = byte(q.TileCols), byte(q.TileRows)
+	le.PutUint16(b[22:], uint16(q.ContextUpdateTileID))
+
+	for i, w := range q.TileWidths {
+		le.PutUint16(b[24+2*i:], uint16(w))
+	}
+
+	for i, h := range q.TileHeights {
+		le.PutUint16(b[152+2*i:], uint16(h))
+	}
+
+	le.PutUint32(b[280:], bit32(q.SB128, 0)|bit32(q.IntraEdgeFilter, 1)|bit32(q.InterIntraCompound, 2)|bit32(q.MaskedCompound, 3)|
+		bit32(q.WarpedMotion, 4)|bit32(q.DualFilter, 5)|bit32(q.JntComp, 6)|bit32(q.ScreenContentTools, 7)|
+		bit32(q.ForceIntegerMV, 8)|bit32(q.CdefEnabled, 9)|bit32(q.RestorationEnabled, 10)|bit32(q.FilmGrainPresent, 11)|
+		bit32(q.IntraBC, 12)|bit32(q.HighPrecisionMV, 13)|bit32(q.SwitchableMotionMode, 14)|bit32(q.FilterIntra, 15)|
+		bit32(!q.RefreshContext, 16)|bit32(q.DisableCdfUpdate, 17)|bit32(q.ReferenceSelect, 18)|bit32(q.SkipMode, 19)|
+		bit32(q.ReducedTxSet, 20)|bit32(q.SuperRes, 21)|uint32(q.TxMode&3)<<22|bit32(q.UseRefFrameMVs, 24)|
+		bit32(q.RefFrameMVsEnabled, 25)|bit32(q.RefreshFlags != 0, 26))
+
+	b[284] = byte(q.FrameType&3) | bit8(q.ShowFrame)<<2 | bit8(q.ShowableFrame)<<3 | bit8(q.Layout != 3)<<4 | bit8(q.Layout == 1)<<5 | bit8(q.Layout == 0)<<6
+	b[285], b[286], b[287] = byte(q.PrimaryRefFrame), byte(q.OrderHint), byte(q.OrderHintBits)
+
+	for i, r := range q.RefIdx {
+		e := b[288+36*i:]
+		le.PutUint32(e[0:], uint32(q.RefWidth[r&7]))
+		le.PutUint32(e[4:], uint32(q.RefHeight[r&7]))
+
+		for k, v := range q.GlobalMotion[i] {
+			le.PutUint32(e[8+4*k:], uint32(v))
+		}
+
+		e[32] = bit8(q.GlobalMotionInvalid[i]) | byte(q.GlobalMotionType[i]&3)<<1
+		e[33] = slots[r&7]
+	}
+
+	copy(b[540:548], slots[:])
+
+	b[548], b[549], b[550], b[551] = byte(q.FilterLevel[0]), byte(q.FilterLevel[1]), byte(q.FilterLevelU), byte(q.FilterLevelV)
+	b[552] = byte(q.Sharpness)
+	b[553] = bit8(q.DeltaEnabled) | bit8(q.DeltaUpdate)<<1 | bit8(q.DeltaLFMulti)<<2 | bit8(q.DeltaLFPresent)<<3
+
+	for i, v := range q.RefDeltas {
+		b[554+i] = byte(int8(v))
+	}
+
+	b[562], b[563], b[564] = byte(int8(q.ModeDeltas[0])), byte(int8(q.ModeDeltas[1])), byte(q.DeltaLFResLog2)
+
+	for i, v := range q.RestorationType {
+		b[565+i] = byte(v)
+	}
+
+	le.PutUint16(b[568:], uint16(q.RestorationSize[0]))
+	le.PutUint16(b[570:], uint16(q.RestorationSize[1]))
+	le.PutUint16(b[572:], uint16(q.RestorationSize[1]))
+
+	b[576] = bit8(q.DeltaQPresent) | byte(q.DeltaQResLog2&3)<<1
+	b[577] = byte(q.BaseQIdx)
+	b[578], b[579], b[580], b[581], b[582] = byte(int8(q.DeltaQYDC)), byte(int8(q.DeltaQUDC)), byte(int8(q.DeltaQVDC)), byte(int8(q.DeltaQUAC)), byte(int8(q.DeltaQVAC))
+	b[583], b[584], b[585] = 0xff, 0xff, 0xff
+
+	if q.QM {
+		b[583], b[584], b[585] = byte(q.QMY), byte(q.QMU), byte(q.QMV)
+	}
+
+	b[588] = byte(max(q.CdefDamping-3, 0)&3) | byte(q.CdefBits&3)<<2
+
+	for i := range 8 {
+		b[589+i] = byte(q.CdefYStrengths[i]>>2) | byte(q.CdefYStrengths[i]&3)<<6
+		b[597+i] = byte(q.CdefUVStrengths[i]>>2) | byte(q.CdefUVStrengths[i]&3)<<6
+	}
+
+	b[605] = byte(q.InterpFilter)
+
+	b[606] = bit8(q.SegEnabled) | bit8(q.SegUpdateMap)<<1 | bit8(q.SegUpdateData)<<2 | bit8(q.SegTemporal)<<3
+	copy(b[610:618], q.SegFeatureMask[:])
+
+	for s := range 8 {
+		for k := range 8 {
+			le.PutUint16(b[618+16*s+2*k:], uint16(int16(q.SegFeatureData[s][k])))
+		}
+	}
+
+	if q.Grain {
+		le.PutUint16(b[746:], 1|uint16(q.GrainScalingShift-8)&3<<1|bit16(q.GrainChromaFromLuma, 3)|uint16(q.GrainARCoeffLag&3)<<4|
+			uint16(q.GrainARCoeffShift-6)&3<<6|uint16(q.GrainScaleShift&3)<<8|bit16(q.GrainOverlap, 10)|
+			bit16(q.GrainClipToRestrictedRange, 11)|bit16(q.MatrixCoefficients == 0, 12))
+		le.PutUint16(b[748:], uint16(q.GrainSeed))
+
+		for i := range 14 {
+			b[750+2*i], b[751+2*i] = q.GrainY[i][0], q.GrainY[i][1]
+		}
+
+		for i := range 10 {
+			b[779+2*i], b[780+2*i] = q.GrainCb[i][0], q.GrainCb[i][1]
+			b[800+2*i], b[801+2*i] = q.GrainCr[i][0], q.GrainCr[i][1]
+		}
+
+		b[778], b[799], b[820] = byte(q.GrainNumY), byte(q.GrainNumCb), byte(q.GrainNumCr)
+
+		for i, v := range q.GrainARY {
+			b[821+i] = byte(int(v) + 128)
+		}
+
+		for i := range 25 {
+			b[845+i], b[870+i] = byte(int(q.GrainARCb[i])+128), byte(int(q.GrainARCr[i])+128)
+		}
+
+		b[895], b[896], b[897], b[898] = byte(q.GrainCbMult), byte(q.GrainCbLumaMult), byte(q.GrainCrMult), byte(q.GrainCrLumaMult)
+		le.PutUint16(b[900:], uint16(q.GrainCbOffset))
+		le.PutUint16(b[902:], uint16(q.GrainCrOffset))
+	}
+
+	le.PutUint32(b[908:], status)
+
+	return b
+}
 
 func (d *d3dDecoder) DecodeVP9(p *VP9Picture) error {
 	d.mu.Lock()
