@@ -35,7 +35,8 @@ const (
 
 	ePending = 0x8000000a
 
-	d3dSurfaces = 32
+	d3dHolds    = 12
+	d3dMaxViews = 127
 )
 
 const (
@@ -159,7 +160,7 @@ type d3dDecoder struct {
 	device, context, video, vcontext, decoder, texture, staging uintptr
 	mt                                                          uintptr
 	live                                                        int
-	views                                                       [d3dSurfaces]uintptr
+	views                                                       []uintptr
 	free                                                        []int
 	short                                                       bool
 	mbs                                                         int
@@ -203,8 +204,8 @@ func newSliceDecoder(c Config) (SliceDecoder, error) {
 		return nil, err
 	}
 
-	for i := range d3dSurfaces {
-		d.free = append(d.free, d3dSurfaces-1-i)
+	for i := range d.views {
+		d.free = append(d.free, len(d.views)-1-i)
 	}
 
 	return d, nil
@@ -277,7 +278,8 @@ func (d *d3dDecoder) setup(c Config) error {
 		return err
 	}
 
-	tex := d3dTextureDesc{width: uint32(d.width), height: uint32(d.height), mips: 1, array: d3dSurfaces, format: d.format, samples: 1, bind: d3dBindDecoder}
+	d.views = make([]uintptr, min(c.surfaces(d3dHolds), d3dMaxViews))
+	tex := d3dTextureDesc{width: uint32(d.width), height: uint32(d.height), mips: 1, array: uint32(len(d.views)), format: d.format, samples: 1, bind: d3dBindDecoder}
 	if hr := comCall(d.device, vtDeviceCreateTexture2D, uintptr(unsafe.Pointer(&tex)), 0, uintptr(unsafe.Pointer(&d.texture))); hrFailed(hr) {
 		return fmt.Errorf("%w: CreateTexture2D %#x", ErrUnsupported, uint32(hr))
 	}

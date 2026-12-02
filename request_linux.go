@@ -34,7 +34,7 @@ const (
 	cidHEVCDecode       = cidHEVCSPS + 4
 	cidHEVCMode         = cidHEVCSPS + 5
 	cidHEVCStartCode    = cidHEVCSPS + 6
-	requestCaptures     = 24
+	requestHolds        = 12
 	requestOutputs      = 4
 	requestOutputSize   = 4 << 20
 	hevcSliceParamsSize = 280
@@ -233,7 +233,7 @@ func (d *reqDecoder) setup(video, media string, c Config) error {
 		d.outputs[i].request = int(fd)
 	}
 
-	if d.captures, err = d.mapBuffers(bufCapture, requestCaptures); err != nil {
+	if d.captures, err = d.mapBuffers(bufCapture, c.surfaces(requestHolds)); err != nil {
 		return err
 	}
 

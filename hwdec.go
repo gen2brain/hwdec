@@ -56,6 +56,8 @@ type Config struct {
 	Depth int
 	// Device is the ID3D11Device to decode on, Windows only; when zero the decoder creates its own.
 	Device uintptr
+	// Surfaces is how many surfaces the caller holds at most, references included, a default when zero.
+	Surfaces int
 }
 
 // Image is a 4:2:0 picture in memory, in Y, Cb and Cr for 8 bits or in the 16-bit planes for more.
@@ -122,4 +124,17 @@ type FrameDecoder interface {
 // NewFrameDecoder opens a decoder for c, ErrUnsupported without hardware for it.
 func NewFrameDecoder(c Config) (FrameDecoder, error) {
 	return newFrameDecoder(c)
+}
+
+func (c Config) surfaces(holds int) int {
+	if c.Surfaces > 0 {
+		return c.Surfaces
+	}
+
+	refs := 16
+	if c.Codec == VP9 {
+		refs = 8
+	}
+
+	return refs + 1 + holds
 }
