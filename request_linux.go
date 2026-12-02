@@ -420,7 +420,7 @@ func (d *reqDecoder) BeginHEVC(p *HEVCPicture) error {
 	}
 
 	q := &p.Params
-	if q.ChromaFormatIDC != 1 || q.SeparatePlanes || q.BitDepth != q.BitDepthC || max(q.BitDepth, 8) != d.depth ||
+	if q.ChromaFormatIDC != 1 || q.SeparatePlanes || q.rangeExtension() || q.BitDepth != q.BitDepthC || max(q.BitDepth, 8) != d.depth ||
 		q.Width > d.width || q.Height > d.height {
 		return fmt.Errorf("%w: picture format", ErrUnsupported)
 	}

@@ -223,7 +223,7 @@ func (d *vtDecoder) BeginH264(p *H264Picture) error {
 }
 
 func (d *vtDecoder) BeginHEVC(p *HEVCPicture) error {
-	if p.Params.ChromaFormatIDC != 1 || p.Params.BitDepth != p.Params.BitDepthC || max(p.Params.BitDepth, 8) != d.depth {
+	if p.Params.ChromaFormatIDC != 1 || p.Params.rangeExtension() || p.Params.BitDepth != p.Params.BitDepthC || max(p.Params.BitDepth, 8) != d.depth {
 		return fmt.Errorf("%w: picture format", ErrUnsupported)
 	}
 

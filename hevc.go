@@ -24,6 +24,11 @@ type HEVCParams struct {
 	CabacInit, OutputFlag, DependentSlices, SliceChromaQpOffsets, SAO          bool
 	DeblockingOverride, DeblockingDisabled, SliceHeaderExtension               bool
 
+	TransformSkipRotation, TransformSkipContext, ImplicitRdpcm, ExplicitRdpcm bool
+	ExtendedPrecision, IntraSmoothingDisabled, HighPrecisionOffsets           bool
+	PersistentRice, CabacBypassAlignment, CrossComponentPrediction            bool
+	ChromaQpOffsetList                                                        bool
+
 	MaxDecPicBuffering, MaxNumReorder        int
 	MaxSubLayers                             int
 	PCMBitDepth, PCMBitDepthC                int
@@ -39,6 +44,11 @@ type HEVCParams struct {
 	NumExtraSliceHeaderBits                  int
 	ShortTermSetBits, NumDeltaPocsRef        int
 
+	Log2MaxTransformSkipSize, DiffCuChromaQpOffsetDepth int
+	Log2SaoOffsetScaleLuma, Log2SaoOffsetScaleChroma    int
+	ChromaQpOffsetListLen                               int
+	CbQpOffsetList, CrQpOffsetList                      [6]int
+
 	ColumnWidths, RowHeights []uint32
 
 	// Scaling4x4 and the others are the scaling lists in raster order.
@@ -48,6 +58,13 @@ type HEVCParams struct {
 	Scaling32x32 [2][64]uint8
 	ScalingDC16  [6]uint8
 	ScalingDC32  [2]uint8
+}
+
+func (p *HEVCParams) rangeExtension() bool {
+	return p.TransformSkipRotation || p.TransformSkipContext || p.ImplicitRdpcm || p.ExplicitRdpcm || p.ExtendedPrecision ||
+		p.IntraSmoothingDisabled || p.HighPrecisionOffsets || p.PersistentRice || p.CabacBypassAlignment ||
+		p.CrossComponentPrediction || p.ChromaQpOffsetList || p.Log2MaxTransformSkipSize > 2 ||
+		p.Log2SaoOffsetScaleLuma != 0 || p.Log2SaoOffsetScaleChroma != 0
 }
 
 // HEVCPicture describes an HEVC picture to decode.
@@ -77,6 +94,7 @@ type HEVCSliceParams struct {
 	BetaOffsetDiv2, TcOffsetDiv2 int
 	MaxNumMergeCand              int
 	EntryPoints                  int
+	CuChromaQpOffset             bool
 
 	Weighted                   bool
 	LumaLog2, ChromaLog2       int
