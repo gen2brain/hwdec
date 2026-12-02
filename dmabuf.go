@@ -28,4 +28,6 @@ type NV12Surface interface {
 	DMABufSurface
 	// NV12 waits for the picture, converts it and returns the memory of the result, which follows the rules of DMABuf.
 	NV12() (*DMABuf, error)
+	// Scaled is like NV12 for the area x, y, w, h of the picture scaled to width by height.
+	Scaled(x, y, w, h, width, height int) (*DMABuf, error)
 }
