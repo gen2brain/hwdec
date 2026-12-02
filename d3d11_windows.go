@@ -738,6 +738,8 @@ func (d *d3dDecoder) slice(n []byte) error {
 	return nil
 }
 
+func (d *d3dDecoder) DecodeAV1(*AV1Picture) error { return fmt.Errorf("%w: AV1", ErrUnsupported) }
+
 func (d *d3dDecoder) DecodeVP9(p *VP9Picture) error {
 	d.mu.Lock()
 	defer d.mu.Unlock()

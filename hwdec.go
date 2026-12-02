@@ -15,6 +15,7 @@ const (
 	HEVC
 	VP8
 	VP9
+	AV1
 )
 
 func (c Codec) String() string {
@@ -27,6 +28,8 @@ func (c Codec) String() string {
 		return "VP8"
 	case VP9:
 		return "VP9"
+	case AV1:
+		return "AV1"
 	}
 
 	return "unknown"
@@ -148,7 +151,7 @@ func (c Config) surfaces(holds int) int {
 	}
 
 	refs := 16
-	if c.Codec == VP9 {
+	if c.Codec == VP9 || c.Codec == AV1 {
 		refs = 8
 	}
 

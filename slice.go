@@ -14,6 +14,8 @@ type SliceDecoder interface {
 	SliceHEVC(s *HEVCSlice) error
 	// DecodeVP9 decodes a VP9 frame.
 	DecodeVP9(p *VP9Picture) error
+	// DecodeAV1 decodes an AV1 frame.
+	DecodeAV1(p *AV1Picture) error
 	// End completes the picture or the field.
 	End() error
 	// Reset forgets the references, the next picture starts the stream again.
