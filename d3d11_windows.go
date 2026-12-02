@@ -81,6 +81,8 @@ var (
 
 	guidH264       = d3dGUID{0x1b81be68, 0xa0c7, 0x11d3, [8]byte{0xb9, 0x84, 0x00, 0xc0, 0x4f, 0x2e, 0x73, 0xc5}}
 	guidHEVCMain   = d3dGUID{0x5b11d51b, 0x2f4c, 0x4452, [8]byte{0xbc, 0xc3, 0x09, 0xf2, 0xa1, 0x16, 0x0c, 0xc0}}
+	guidVP9        = d3dGUID{0x463707f8, 0xa1d0, 0x4585, [8]byte{0x87, 0x6d, 0x83, 0xaa, 0x6d, 0x60, 0xb8, 0x9e}}
+	guidVP9Ten     = d3dGUID{0xa4c749ef, 0x6ecf, 0x48aa, [8]byte{0x84, 0x48, 0x50, 0xa7, 0xa1, 0x16, 0x5f, 0xf7}}
 	guidHEVCMain10 = d3dGUID{0x107af0e0, 0xef1a, 0x4d19, [8]byte{0xab, 0xa8, 0x67, 0xa1, 0x63, 0x07, 0x3d, 0x13}}
 )
 
@@ -181,12 +183,12 @@ type d3dSurface struct {
 }
 
 func newSliceDecoder(c Config) (SliceDecoder, error) {
-	if c.Codec != H264 && c.Codec != HEVC || c.Width <= 0 || c.Height <= 0 || c.Width > 8192 || c.Height > 8192 {
+	if c.Codec != H264 && c.Codec != HEVC && c.Codec != VP9 || c.Width <= 0 || c.Height <= 0 || c.Width > 8192 || c.Height > 8192 {
 		return nil, ErrUnsupported
 	}
 
 	depth := max(c.Depth, 8)
-	if depth != 8 && (depth != 10 || c.Codec != HEVC) {
+	if depth != 8 && (depth != 10 || c.Codec == H264) {
 		return nil, ErrUnsupported
 	}
 
@@ -241,11 +243,16 @@ func (d *d3dDecoder) setup(c Config) error {
 	}
 
 	profile := guidH264
-	if d.codec == HEVC {
+
+	switch {
+	case d.codec == HEVC && d.depth > 8:
+		profile = guidHEVCMain10
+	case d.codec == HEVC:
 		profile = guidHEVCMain
-		if d.depth > 8 {
-			profile = guidHEVCMain10
-		}
+	case d.codec == VP9 && d.depth > 8:
+		profile = guidVP9Ten
+	case d.codec == VP9:
+		profile = guidVP9
 	}
 
 	if !d.hasProfile(profile) {
@@ -258,7 +265,7 @@ func (d *d3dDecoder) setup(c Config) error {
 	}
 
 	align := 16
-	if d.codec == HEVC {
+	if d.codec != H264 {
 		align = 128
 	}
 
@@ -326,7 +333,7 @@ func (d *d3dDecoder) pickConfig(desc *d3dDecoderDesc) (*d3dDecoderConfig, error)
 			return c, nil
 		}
 
-		if d.codec == HEVC && c.raw == 1 && best == nil {
+		if d.codec != H264 && c.raw == 1 && best == nil {
 			best = c
 		}
 	}
@@ -729,10 +736,115 @@ func (d *d3dDecoder) slice(n []byte) error {
 	return nil
 }
 
+func (d *d3dDecoder) DecodeVP9(p *VP9Picture) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+
+	if d.closed {
+		return ErrClosed
+	}
+
+	q := &p.Params
+	if d.codec != VP9 || q.SubsamplingX != 1 || q.SubsamplingY != 1 || max(q.BitDepth, 8) != d.depth || q.Width > d.width || q.Height > d.height {
+		return fmt.Errorf("%w: frame format", ErrUnsupported)
+	}
+
+	if q.HeaderSize+q.CompressedSize > len(p.Data) {
+		return fmt.Errorf("%w: frame", ErrCorrupt)
+	}
+
+	t, err := d.target(p.Surface)
+	if err != nil {
+		return err
+	}
+
+	b := make([]byte, 208)
+	le := binary.LittleEndian
+
+	b[0] = byte(t.index)
+	b[1] = byte(q.Profile)
+	le.PutUint16(b[2:], bit16(!q.KeyFrame, 0)|bit16(q.ShowFrame, 1)|bit16(q.ErrorResilient, 2)|uint16(q.SubsamplingX&1)<<3|
+		uint16(q.SubsamplingY&1)<<4|bit16(q.RefreshContext, 6)|bit16(q.ParallelMode, 7)|bit16(q.IntraOnly, 8)|
+		uint16(q.ContextIdx&3)<<9|uint16(q.ResetContext&3)<<11|bit16(q.AllowHP, 13))
+	le.PutUint32(b[4:], uint32(q.Width))
+	le.PutUint32(b[8:], uint32(q.Height))
+	b[12], b[13] = byte(q.BitDepth-8), byte(q.BitDepth-8)
+	b[14] = byte(q.InterpFilter)
+
+	slot := [8]byte{}
+	for i := range 8 {
+		slot[i] = 0xff
+
+		if j, ok := d.index(p.Refs[i]); ok {
+			slot[i] = byte(j)
+		}
+
+		b[16+i] = slot[i]
+		le.PutUint32(b[24+4*i:], uint32(q.RefWidth[i]))
+		le.PutUint32(b[56+4*i:], uint32(q.RefHeight[i]))
+	}
+
+	for i, r := range q.RefIdx {
+		b[88+i] = slot[r&7]
+
+		if !q.KeyFrame && !q.IntraOnly && b[88+i] == 0xff {
+			return fmt.Errorf("%w: reference %d is not in this decoder", ErrUnsupported, r)
+		}
+	}
+
+	for i, v := range q.SignBias {
+		b[91+i] = bit8(v)
+	}
+
+	b[95], b[96] = byte(q.FilterLevel), byte(q.Sharpness)
+	b[97] = bit8(q.DeltaEnabled) | bit8(q.UsePrevMVs)<<2
+
+	for i, v := range q.RefDeltas {
+		b[98+i] = byte(int8(v))
+	}
+
+	for i, v := range q.ModeDeltas {
+		b[102+i] = byte(int8(v))
+	}
+
+	le.PutUint16(b[104:], uint16(int16(q.BaseQ)))
+	b[106], b[107], b[108] = byte(int8(q.DeltaQYDC)), byte(int8(q.DeltaQUVDC)), byte(int8(q.DeltaQUVAC))
+	b[109] = bit8(q.SegEnabled) | bit8(q.SegUpdateMap)<<1 | bit8(q.SegTemporal)<<2 | bit8(q.SegAbsDelta)<<3
+	copy(b[110:117], q.SegTreeProbs[:])
+	copy(b[117:120], q.SegPredProbs[:])
+
+	for s := range 8 {
+		for k := range 4 {
+			le.PutUint16(b[120+8*s+2*k:], uint16(q.SegFeatureData[s][k]))
+		}
+
+		b[184+s] = q.SegFeatureMask[s]
+	}
+
+	b[192], b[193] = byte(q.TileColsLog2), byte(q.TileRowsLog2)
+	le.PutUint16(b[194:], uint16(q.HeaderSize))
+	le.PutUint16(b[196:], uint16(q.CompressedSize))
+	le.PutUint32(b[204:], d.status)
+
+	var e [10]byte
+	le.PutUint32(e[4:], uint32(len(p.Data)))
+
+	d.cur, d.pic, d.matrix, d.mbs = t, b, nil, 0
+	d.stream = append(d.stream[:0], p.Data...)
+	d.slices = append(d.slices[:0], e[:]...)
+	d.open = true
+
+	return d.end()
+}
+
 func (d *d3dDecoder) End() error {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 
+	return d.end()
+}
+
+func (d *d3dDecoder) end() error {
 	if d.closed || !d.open {
 		return ErrClosed
 	}

@@ -944,3 +944,5 @@ func col128Ten(dst *Image, src []byte, w, h, ch int) error {
 
 	return nil
 }
+
+func (d *reqDecoder) DecodeVP9(*VP9Picture) error { return fmt.Errorf("%w: VP9", ErrUnsupported) }

@@ -822,3 +822,5 @@ func (s *vtSurface) Map(dst *Image) error {
 
 	return nil
 }
+
+func (d *vtDecoder) DecodeVP9(*VP9Picture) error { return fmt.Errorf("%w: VP9", ErrUnsupported) }
