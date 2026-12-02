@@ -8,6 +8,10 @@ type SliceDecoder interface {
 	BeginH264(p *H264Picture) error
 	// SliceH264 adds one slice.
 	SliceH264(s *H264Slice) error
+	// BeginHEVC starts a picture.
+	BeginHEVC(p *HEVCPicture) error
+	// SliceHEVC adds one slice segment.
+	SliceHEVC(s *HEVCSlice) error
 	// End completes the picture or the field.
 	End() error
 	// Close stops the decoder, surfaces still held are no longer valid.
