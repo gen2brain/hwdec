@@ -15,6 +15,7 @@ type HEVCParams struct {
 	ChromaFormatIDC     int
 	BitDepth, BitDepthC int
 	IRAP, IDR           bool
+	FullRange           bool
 
 	SeparatePlanes, PCM, ScalingList, TransformSkip, AMP, StrongIntraSmoothing bool
 	SignDataHiding, ConstrainedIntra, CuQpDelta, WeightedPred, WeightedBipred  bool
@@ -53,6 +54,9 @@ type HEVCPicture struct {
 	Surface Surface
 	Refs    []HEVCRef
 	Params  HEVCParams
+
+	// VPSData, SPSData and PPSData are the parameter sets as in the stream.
+	VPSData, SPSData, PPSData []byte
 }
 
 // HEVCSliceParams are the parameters of an HEVC slice segment.

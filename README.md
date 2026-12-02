@@ -25,6 +25,7 @@ s.Release()
 ### Supported
 
 - V4L2 stateful decoders on 64-bit Linux: H.264, HEVC, VP8 and VP9, tested on the SpacemiT K1
+- VideoToolbox on macOS: H.264 and HEVC (Main and Main 10) with `NewSliceDecoder`
 
 ### License
 

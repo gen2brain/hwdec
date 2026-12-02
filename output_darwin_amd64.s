@@ -1,0 +1,76 @@
+//go:build darwin
+
+#include "textflag.h"
+
+TEXT output<>(SB),NOSPLIT|NOFRAME,$0-0
+	PUSHQ	BP
+	MOVQ	SP, BP
+	PUSHQ	BX
+	PUSHQ	R12
+	PUSHQ	R13
+	PUSHQ	R14
+	SUBQ	$16, SP
+	MOVQ	DI, BX
+	MOVQ	SI, R12
+	MOVQ	R8, R13
+	MOVL	DX, DX
+	SHLQ	$32, CX
+	ORQ	DX, CX
+	MOVQ	CX, R14
+
+	MOVL	$0xFFFFFFFF, 0(SP)
+	MOVL	$1, DI
+	MOVQ	SP, SI
+	XORL	DX, DX
+	CALL	hd_pthread_sigmask(SB)
+
+lock:
+	MOVL	$1, AX
+	XCHGL	AX, 0(BX)
+	TESTL	AX, AX
+	JZ	locked
+	PAUSE
+	JMP	lock
+
+locked:
+	MOVQ	16(BX), R9
+	MOVQ	8(BX), R10
+	MOVQ	R10, R11
+	SUBQ	R9, R11
+	CMPQ	R11, $64
+	JAE	drop
+
+	MOVQ	R10, R11
+	ANDQ	$63, R11
+	SHLQ	$5, R11
+	LEAQ	32(BX)(R11*1), R11
+	MOVQ	R12, 0(R11)
+	MOVQ	R13, 8(R11)
+	MOVQ	R14, 16(R11)
+
+	TESTQ	R13, R13
+	JZ	publish
+	MOVQ	R13, DI
+	CALL	hd_CFRetain(SB)
+
+publish:
+	INCQ	8(BX)
+	JMP	unlock
+
+drop:
+	INCQ	24(BX)
+
+unlock:
+	MOVL	$0, AX
+	XCHGL	AX, 0(BX)
+
+	ADDQ	$16, SP
+	POPQ	R14
+	POPQ	R13
+	POPQ	R12
+	POPQ	BX
+	POPQ	BP
+	RET
+
+GLOBL ·fnoutput(SB), RODATA, $8
+DATA ·fnoutput(SB)/8, $output<>(SB)

@@ -14,8 +14,15 @@ type SliceDecoder interface {
 	SliceHEVC(s *HEVCSlice) error
 	// End completes the picture or the field.
 	End() error
+	// Reset forgets the references, the next picture starts the stream again.
+	Reset() error
 	// Close stops the decoder, surfaces still held are no longer valid.
 	Close() error
+}
+
+// NewSliceDecoder opens a decoder for c, ErrUnsupported without hardware for it.
+func NewSliceDecoder(c Config) (SliceDecoder, error) {
+	return newSliceDecoder(c)
 }
 
 // H264Ref is a reference picture.
@@ -38,6 +45,9 @@ type H264Ref struct {
 type H264Picture struct {
 	Surface Surface
 	Refs    []H264Ref
+
+	// SPSData and PPSData are the parameter sets as in the stream.
+	SPSData, PPSData []byte
 
 	WidthMbs, HeightMbs int
 	FrameNum            int
@@ -65,6 +75,7 @@ type H264Picture struct {
 	PicInitQsMinus26    int
 	ChromaQpOffset      [2]int
 	BitDepth, BitDepthC int
+	FullRange           bool
 
 	// Scaling4x4 and Scaling8x8 are the scaling lists in zigzag order.
 	Scaling4x4 [6][16]uint8
