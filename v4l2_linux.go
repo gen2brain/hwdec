@@ -123,7 +123,9 @@ type v4l2Buffer struct {
 	memory    uint32
 	planes    *v4l2Plane
 	length    uint32
-	_         [3]uint32
+	_         uint32
+	requestFD int32
+	_         uint32
 }
 
 type v4l2EventSubscription struct {

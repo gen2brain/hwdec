@@ -25,6 +25,7 @@ type HEVCParams struct {
 	DeblockingOverride, DeblockingDisabled, SliceHeaderExtension               bool
 
 	MaxDecPicBuffering, MaxNumReorder        int
+	MaxSubLayers                             int
 	PCMBitDepth, PCMBitDepthC                int
 	Log2MinCb, Log2Ctb, Log2MinTb, Log2MaxTb int
 	Log2MinPCM, Log2MaxPCM                   int
