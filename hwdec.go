@@ -54,6 +54,8 @@ type Config struct {
 	Width, Height int
 	// Depth is the bit depth, 8 when zero.
 	Depth int
+	// Device is the ID3D11Device to decode on, Windows only; when zero the decoder creates its own.
+	Device uintptr
 }
 
 // Image is a 4:2:0 picture in memory, in Y, Cb and Cr for 8 bits or in the 16-bit planes for more.

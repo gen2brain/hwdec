@@ -36,7 +36,7 @@ type HEVCParams struct {
 	NumRefIdxDefault                         [2]int
 	BetaOffsetDiv2, TcOffsetDiv2             int
 	NumExtraSliceHeaderBits                  int
-	ShortTermSetBits                         int
+	ShortTermSetBits, NumDeltaPocsRef        int
 
 	ColumnWidths, RowHeights []uint32
 
