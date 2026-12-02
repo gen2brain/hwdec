@@ -54,16 +54,20 @@ type Config struct {
 	Width, Height int
 	// Depth is the bit depth, 8 when zero.
 	Depth int
+	// Layout is the chroma layout, 420, 422 or 444, 420 when zero.
+	Layout int
 	// Device is the ID3D11Device to decode on, Windows only; when zero the decoder creates its own.
 	Device uintptr
 	// Surfaces is how many surfaces the caller holds at most, references included, a default when zero.
 	Surfaces int
 }
 
-// Image is a 4:2:0 picture in memory, in Y, Cb and Cr for 8 bits or in the 16-bit planes for more.
+// Image is a picture in memory, in Y, Cb and Cr for 8 bits or in the 16-bit planes for more.
 type Image struct {
 	Width, Height int
 	Depth         int
+	// Layout is the chroma layout, 420, 422 or 444.
+	Layout int
 
 	Y, Cb, Cr       []uint8
 	Y16, Cb16, Cr16 []uint16
@@ -72,10 +76,22 @@ type Image struct {
 }
 
 func (m *Image) resize(w, h, depth int) {
+	m.resizeLayout(w, h, depth, 420)
+}
+
+func (m *Image) resizeLayout(w, h, depth, layout int) {
 	cw, ch := (w+1)/2, (h+1)/2
+
+	switch layout {
+	case 422:
+		ch = h
+	case 444:
+		cw, ch = w, h
+	}
+
 	ny, nc := w*h, cw*ch
 
-	m.Width, m.Height, m.Depth = w, h, depth
+	m.Width, m.Height, m.Depth, m.Layout = w, h, depth, layout
 	m.StrideY, m.StrideC = w, cw
 
 	if depth > 8 {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"math/rand/v2"
+	"slices"
 	"testing"
 )
 
@@ -128,5 +129,113 @@ func TestSetNV12(t *testing.T) {
 
 	if m.SetNV12(16, 4, y[:20*3], c, 20, 20) {
 		t.Error("short plane accepted")
+	}
+}
+
+func TestPackedLayouts(t *testing.T) {
+	rng := rand.New(rand.NewPCG(5, 6))
+	le := binary.LittleEndian
+
+	for _, w := range []int{1, 2, 7, 16} {
+		h := 3
+		cw := (w + 1) / 2
+
+		y16 := make([]uint16, w*h)
+		cb16 := make([]uint16, w*h)
+		cr16 := make([]uint16, w*h)
+
+		for i := range y16 {
+			y16[i], cb16[i], cr16[i] = uint16(rng.IntN(1024)), uint16(rng.IntN(1024)), uint16(rng.IntN(1024))
+		}
+
+		var m Image
+
+		yuy2 := make([]byte, h*(4*cw+3))
+		y210 := make([]byte, h*(8*cw+5))
+		for i := range h {
+			for x := range cw {
+				yuy2[i*(4*cw+3)+4*x] = byte(y16[i*w+2*x])
+				yuy2[i*(4*cw+3)+4*x+1] = byte(cb16[i*w+x])
+				yuy2[i*(4*cw+3)+4*x+3] = byte(cr16[i*w+x])
+				le.PutUint16(y210[i*(8*cw+5)+8*x:], y16[i*w+2*x]<<6)
+				le.PutUint16(y210[i*(8*cw+5)+8*x+2:], cb16[i*w+x]<<6)
+				le.PutUint16(y210[i*(8*cw+5)+8*x+6:], cr16[i*w+x]<<6)
+				if 2*x+1 < w {
+					yuy2[i*(4*cw+3)+4*x+2] = byte(y16[i*w+2*x+1])
+					le.PutUint16(y210[i*(8*cw+5)+8*x+4:], y16[i*w+2*x+1]<<6)
+				}
+			}
+		}
+
+		if !m.SetYUY2(w, h, yuy2, 4*cw+3) || m.Layout != 422 || m.StrideC != cw {
+			t.Fatalf("w %d: YUY2 refused or layout %d", w, m.Layout)
+		}
+		for i := range h {
+			for x := range w {
+				if m.Y[i*w+x] != byte(y16[i*w+x]) {
+					t.Errorf("w %d: YUY2 luma %d,%d", w, x, i)
+				}
+			}
+			for x := range cw {
+				if m.Cb[i*cw+x] != byte(cb16[i*w+x]) || m.Cr[i*cw+x] != byte(cr16[i*w+x]) {
+					t.Errorf("w %d: YUY2 chroma %d,%d", w, x, i)
+				}
+			}
+		}
+
+		if !m.SetY210(w, h, 10, y210, 8*cw+5) || m.Layout != 422 {
+			t.Fatalf("w %d: Y210 refused", w)
+		}
+		for i := range h {
+			for x := range w {
+				if m.Y16[i*w+x] != y16[i*w+x] {
+					t.Errorf("w %d: Y210 luma %d,%d", w, x, i)
+				}
+			}
+			for x := range cw {
+				if m.Cb16[i*cw+x] != cb16[i*w+x] || m.Cr16[i*cw+x] != cr16[i*w+x] {
+					t.Errorf("w %d: Y210 chroma %d,%d", w, x, i)
+				}
+			}
+		}
+
+		y410 := make([]byte, h*4*w)
+		y412 := make([]byte, h*8*w)
+		ayuv := make([]byte, h*4*w)
+		for i := range w * h {
+			le.PutUint32(y410[4*i:], uint32(cb16[i])|uint32(y16[i])<<10|uint32(cr16[i])<<20|3<<30)
+			le.PutUint16(y412[8*i:], cb16[i]<<6)
+			le.PutUint16(y412[8*i+2:], y16[i]<<6)
+			le.PutUint16(y412[8*i+4:], cr16[i]<<6)
+			le.PutUint16(y412[8*i+6:], 0xffff)
+			ayuv[4*i], ayuv[4*i+1], ayuv[4*i+2], ayuv[4*i+3] = byte(cr16[i]), byte(cb16[i]), byte(y16[i]), 0xff
+		}
+
+		if !m.SetY410(w, h, y410, 4*w) || m.Layout != 444 || m.Depth != 10 {
+			t.Fatalf("w %d: Y410 refused", w)
+		}
+		if !slices.Equal(m.Y16, y16) || !slices.Equal(m.Cb16, cb16) || !slices.Equal(m.Cr16, cr16) {
+			t.Errorf("w %d: Y410 planes differ", w)
+		}
+
+		if !m.SetY412(w, h, 10, y412, 8*w) || m.Layout != 444 {
+			t.Fatalf("w %d: Y412 refused", w)
+		}
+		if !slices.Equal(m.Y16, y16) || !slices.Equal(m.Cb16, cb16) || !slices.Equal(m.Cr16, cr16) {
+			t.Errorf("w %d: Y412 planes differ", w)
+		}
+
+		if !m.SetAYUV(w, h, ayuv, 4*w) || m.Layout != 444 || m.Depth != 8 || len(m.Y16) != 0 {
+			t.Fatalf("w %d: AYUV refused", w)
+		}
+		for i := range w * h {
+			if m.Y[i] != byte(y16[i]) || m.Cb[i] != byte(cb16[i]) || m.Cr[i] != byte(cr16[i]) {
+				t.Errorf("w %d: AYUV sample %d", w, i)
+			}
+		}
+
+		if m.SetYUY2(w, h, yuy2[:len(yuy2)-4-3], 4*cw+3) || m.SetY410(w, h, y410[:len(y410)-1], 4*w) || m.SetY412(w, h, 7, y412, 8*w) || m.SetAYUV(w, h, ayuv[:len(ayuv)-1], 4*w) {
+			t.Errorf("w %d: short or bad input accepted", w)
+		}
 	}
 }

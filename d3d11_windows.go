@@ -184,7 +184,7 @@ type d3dSurface struct {
 }
 
 func newSliceDecoder(c Config) (SliceDecoder, error) {
-	if c.Codec != H264 && c.Codec != HEVC && c.Codec != VP9 || c.Width <= 0 || c.Height <= 0 || c.Width > 8192 || c.Height > 8192 {
+	if c.Codec != H264 && c.Codec != HEVC && c.Codec != VP9 || c.Layout != 0 && c.Layout != 420 || c.Width <= 0 || c.Height <= 0 || c.Width > 8192 || c.Height > 8192 {
 		return nil, ErrUnsupported
 	}
 

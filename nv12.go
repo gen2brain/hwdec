@@ -115,3 +115,116 @@ func (m *Image) SetP010(width, height, depth int, y, c []byte, strideY, strideC 
 
 	return l.p010(m, y, c, depth)
 }
+
+func packedFits(width, height, stride, bytes, n int) bool {
+	return width > 0 && height > 0 && stride >= width*bytes && n >= (height-1)*stride+width*bytes
+}
+
+// SetYUY2 copies a packed 4:2:2 YUY2 picture into m, false when src is too short for it.
+func (m *Image) SetYUY2(width, height int, src []byte, stride int) bool {
+	cw := (width + 1) / 2
+	if !packedFits(2*cw, height, stride, 2, len(src)) {
+		return false
+	}
+
+	m.resizeLayout(width, height, 8, 422)
+
+	for i := range height {
+		row := src[i*stride:]
+		for x := range cw {
+			m.Y[i*width+2*x] = row[4*x]
+			if 2*x+1 < width {
+				m.Y[i*width+2*x+1] = row[4*x+2]
+			}
+
+			m.Cb[i*cw+x], m.Cr[i*cw+x] = row[4*x+1], row[4*x+3]
+		}
+	}
+
+	return true
+}
+
+// SetY210 copies a packed 4:2:2 Y210 or Y212 picture of the given depth into m, false when src is too short for it.
+func (m *Image) SetY210(width, height, depth int, src []byte, stride int) bool {
+	cw := (width + 1) / 2
+	if depth < 9 || depth > 16 || !packedFits(2*cw, height, stride, 4, len(src)) {
+		return false
+	}
+
+	m.resizeLayout(width, height, depth, 422)
+	shift := 16 - uint(depth)
+
+	for i := range height {
+		row := src[i*stride:]
+		for x := range cw {
+			m.Y16[i*width+2*x] = binary.LittleEndian.Uint16(row[8*x:]) >> shift
+			if 2*x+1 < width {
+				m.Y16[i*width+2*x+1] = binary.LittleEndian.Uint16(row[8*x+4:]) >> shift
+			}
+
+			m.Cb16[i*cw+x] = binary.LittleEndian.Uint16(row[8*x+2:]) >> shift
+			m.Cr16[i*cw+x] = binary.LittleEndian.Uint16(row[8*x+6:]) >> shift
+		}
+	}
+
+	return true
+}
+
+// SetY410 copies a packed 10-bit 4:4:4 Y410 picture into m, false when src is too short for it.
+func (m *Image) SetY410(width, height int, src []byte, stride int) bool {
+	if !packedFits(width, height, stride, 4, len(src)) {
+		return false
+	}
+
+	m.resizeLayout(width, height, 10, 444)
+
+	for i := range height {
+		row := src[i*stride:]
+		for x := range width {
+			v := binary.LittleEndian.Uint32(row[4*x:])
+			m.Cb16[i*width+x], m.Y16[i*width+x], m.Cr16[i*width+x] = uint16(v&0x3ff), uint16(v>>10&0x3ff), uint16(v>>20&0x3ff)
+		}
+	}
+
+	return true
+}
+
+// SetY412 copies a packed 4:4:4 Y412 or Y416 picture of the given depth into m, false when src is too short for it.
+func (m *Image) SetY412(width, height, depth int, src []byte, stride int) bool {
+	if depth < 9 || depth > 16 || !packedFits(width, height, stride, 8, len(src)) {
+		return false
+	}
+
+	m.resizeLayout(width, height, depth, 444)
+	shift := 16 - uint(depth)
+
+	for i := range height {
+		row := src[i*stride:]
+		for x := range width {
+			p := row[8*x:]
+			m.Cb16[i*width+x] = binary.LittleEndian.Uint16(p[0:]) >> shift
+			m.Y16[i*width+x] = binary.LittleEndian.Uint16(p[2:]) >> shift
+			m.Cr16[i*width+x] = binary.LittleEndian.Uint16(p[4:]) >> shift
+		}
+	}
+
+	return true
+}
+
+// SetAYUV copies a packed 8-bit 4:4:4 AYUV or XYUV picture into m, false when src is too short for it.
+func (m *Image) SetAYUV(width, height int, src []byte, stride int) bool {
+	if !packedFits(width, height, stride, 4, len(src)) {
+		return false
+	}
+
+	m.resizeLayout(width, height, 8, 444)
+
+	for i := range height {
+		row := src[i*stride:]
+		for x := range width {
+			m.Cr[i*width+x], m.Cb[i*width+x], m.Y[i*width+x] = row[4*x], row[4*x+1], row[4*x+2]
+		}
+	}
+
+	return true
+}

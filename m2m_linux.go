@@ -154,7 +154,7 @@ func hasFormat(fd int, typ, fourcc uint32) bool {
 
 func openM2M(path string, c Config) (*m2mDecoder, error) {
 	fourcc := fourccOf(c.Codec)
-	if fourcc == 0 || c.Width < 0 || c.Height < 0 || c.Width > maxSize || c.Height > maxSize || c.Depth > 10 {
+	if fourcc == 0 || c.Layout != 0 && c.Layout != 420 || c.Width < 0 || c.Height < 0 || c.Width > maxSize || c.Height > maxSize || c.Depth > 10 {
 		return nil, ErrUnsupported
 	}
 

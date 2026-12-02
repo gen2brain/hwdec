@@ -152,7 +152,7 @@ type vtDecoder struct {
 }
 
 func newSliceDecoder(c Config) (SliceDecoder, error) {
-	if c.Codec != H264 && c.Codec != HEVC || c.Width < 0 || c.Height < 0 || c.Width > 16384 || c.Height > 16384 {
+	if c.Codec != H264 && c.Codec != HEVC || c.Layout != 0 && c.Layout != 420 || c.Width < 0 || c.Height < 0 || c.Width > 16384 || c.Height > 16384 {
 		return nil, ErrUnsupported
 	}
 
