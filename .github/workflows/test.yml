@@ -27,6 +27,9 @@ jobs:
       run: go vet ./...
     - name: Test
       run: go test ./...
+    - name: Test with the external linker
+      if: matrix.os == 'macos-latest'
+      run: CGO_ENABLED=1 go test -ldflags=-linkmode=external ./...
     - name: Vet arm64, riscv64 and 386
       if: matrix.os == 'ubuntu-latest'
       run: |

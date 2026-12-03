@@ -55,6 +55,8 @@ var (
 	vtOnce sync.Once
 	vtErr  error
 
+	fnCFRelease, fnCFRetain, fnCFDictionaryCreateMutable, fnCFDictionarySetValue     uintptr
+	fnCFNumberCreate                                                                 uintptr
 	vtSessionCreate, vtDecodeFrame, vtWaitAsync, vtInvalidate, vtCanAccept           uintptr
 	cmFormatH264, cmFormatHEVC, cmBlockCreate, cmBlockReplace, cmSampleCreate        uintptr
 	cvLockBase, cvUnlockBase, cvPlaneBase, cvPlanePitch, cvPlaneHeight, cvPlaneWidth uintptr
@@ -101,6 +103,11 @@ func loadVT() error {
 			{cv, "CVPixelBufferGetExtendedPixels", &cvExtended, false},
 			{cv, "kCVPixelBufferPixelFormatTypeKey", &kPixelFormatType, true},
 			{cv, "kCVPixelBufferIOSurfacePropertiesKey", &kIOSurfaceProperties, true},
+			{cf, "CFRelease", &fnCFRelease, false},
+			{cf, "CFRetain", &fnCFRetain, false},
+			{cf, "CFDictionaryCreateMutable", &fnCFDictionaryCreateMutable, false},
+			{cf, "CFDictionarySetValue", &fnCFDictionarySetValue, false},
+			{cf, "CFNumberCreate", &fnCFNumberCreate, false},
 			{cf, "kCFTypeDictionaryKeyCallBacks", &kDictKeyCallBacks, false},
 			{cf, "kCFTypeDictionaryValueCallBacks", &kDictValueCallBacks, false},
 		} {

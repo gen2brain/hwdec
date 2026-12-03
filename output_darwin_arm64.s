@@ -45,7 +45,8 @@ lock:
 
 	CBZ	R21, publish
 	MOVD	R21, R0
-	BL	hd_CFRetain(SB)
+	MOVD	·fnCFRetain(SB), R9
+	BL	(R9)
 
 publish:
 	MOVD	8(R19), R10

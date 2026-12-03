@@ -51,7 +51,8 @@ locked:
 	TESTQ	R13, R13
 	JZ	publish
 	MOVQ	R13, DI
-	CALL	hd_CFRetain(SB)
+	MOVQ	·fnCFRetain(SB), R11
+	CALL	R11
 
 publish:
 	INCQ	8(BX)

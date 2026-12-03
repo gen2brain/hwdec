@@ -4,36 +4,6 @@
 
 #include "textflag.h"
 
-TEXT t_CFRelease<>(SB),NOSPLIT|NOFRAME,$0-0
-	JMP hd_CFRelease(SB)
-
-GLOBL ·fnCFRelease(SB), RODATA, $8
-DATA ·fnCFRelease(SB)/8, $t_CFRelease<>(SB)
-
-TEXT t_CFRetain<>(SB),NOSPLIT|NOFRAME,$0-0
-	JMP hd_CFRetain(SB)
-
-GLOBL ·fnCFRetain(SB), RODATA, $8
-DATA ·fnCFRetain(SB)/8, $t_CFRetain<>(SB)
-
-TEXT t_CFDictionaryCreateMutable<>(SB),NOSPLIT|NOFRAME,$0-0
-	JMP hd_CFDictionaryCreateMutable(SB)
-
-GLOBL ·fnCFDictionaryCreateMutable(SB), RODATA, $8
-DATA ·fnCFDictionaryCreateMutable(SB)/8, $t_CFDictionaryCreateMutable<>(SB)
-
-TEXT t_CFDictionarySetValue<>(SB),NOSPLIT|NOFRAME,$0-0
-	JMP hd_CFDictionarySetValue(SB)
-
-GLOBL ·fnCFDictionarySetValue(SB), RODATA, $8
-DATA ·fnCFDictionarySetValue(SB)/8, $t_CFDictionarySetValue<>(SB)
-
-TEXT t_CFNumberCreate<>(SB),NOSPLIT|NOFRAME,$0-0
-	JMP hd_CFNumberCreate(SB)
-
-GLOBL ·fnCFNumberCreate(SB), RODATA, $8
-DATA ·fnCFNumberCreate(SB)/8, $t_CFNumberCreate<>(SB)
-
 TEXT t_pthread_self<>(SB),NOSPLIT|NOFRAME,$0-0
 	JMP hd_pthread_self(SB)
 

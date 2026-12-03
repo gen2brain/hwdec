@@ -4,13 +4,6 @@
 
 package hwdec
 
-//go:cgo_import_dynamic _ _ "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-//go:cgo_import_dynamic hd_CFRelease CFRelease "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-//go:cgo_import_dynamic hd_CFRetain CFRetain "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-//go:cgo_import_dynamic hd_CFDictionaryCreateMutable CFDictionaryCreateMutable "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-//go:cgo_import_dynamic hd_CFDictionarySetValue CFDictionarySetValue "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-//go:cgo_import_dynamic hd_CFNumberCreate CFNumberCreate "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation"
-
 //go:cgo_import_dynamic _ _ "/usr/lib/libSystem.B.dylib"
 //go:cgo_import_dynamic hd_pthread_self pthread_self "/usr/lib/libSystem.B.dylib"
 //go:cgo_import_dynamic hd_pthread_sigmask pthread_sigmask "/usr/lib/libSystem.B.dylib"
@@ -18,13 +11,8 @@ package hwdec
 //go:cgo_import_dynamic hd_dlsym dlsym "/usr/lib/libSystem.B.dylib"
 
 var (
-	fnCFRelease                 uintptr
-	fnCFRetain                  uintptr
-	fnCFDictionaryCreateMutable uintptr
-	fnCFDictionarySetValue      uintptr
-	fnCFNumberCreate            uintptr
-	fnpthread_self              uintptr
-	fnpthread_sigmask           uintptr
-	fndlopen                    uintptr
-	fndlsym                     uintptr
+	fnpthread_self    uintptr
+	fnpthread_sigmask uintptr
+	fndlopen          uintptr
+	fndlsym           uintptr
 )
